@@ -17,79 +17,77 @@ class ImportController extends Controller
     public function actionImportForm()
     {
         $this->layout = 'navbar';
-        return $this->render('import-form');
+        $importHistory = Yii::$app->session->get('import_history', []);
+        return $this->render('import-form', ['importHistory' => $importHistory]);
     }
 
-    public function actionImportData(/*$startDate, $endDate, $type*/)
+    public function actionImportData()
     {
-        $this->layout = 'navbar';
-
-
-        $startDate = $_GET['startDate'];
-        $endDate = $_GET['endDate'];
-        $type = $_GET['type'];
-
-        ini_set('max_execution_time', 0); //300 seconds = 5 minutes
+        Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
+        ini_set('max_execution_time', 0);
         ini_set('memory_limit', '-1');
 
-        // Yii::debug("[IMPORT] start");
+        $startDate = Yii::$app->request->get('startDate');
+        $type      = Yii::$app->request->get('type', 'year');
 
-        $begin =  DateTime::createFromFormat('Y', $startDate);
-        $end =  DateTime::createFromFormat('j-M-Y', $endDate);
-
-        if ($type == 'day') {
-            $format = 'dmY';
-            $typeFromDownload = 'D';
-        } else {
-            $format = 'Y';
-            $typeFromDownload = 'A';
+        if (!$startDate) {
+            return ['status' => 'error', 'message' => 'O campo "Ano" é obrigatório.'];
         }
 
-        $begin = $begin->format($format);
+        $typeFromDownload = ($type === 'day') ? 'D' : 'A';
+        $format           = ($type === 'day') ? 'dmY' : 'Y';
+        $parsed           = DateTime::createFromFormat($format, $startDate);
+
+        if (!$parsed) {
+            return ['status' => 'error', 'message' => "Formato de data inválido: \"$startDate\"."];
+        }
+
+        $begin = $parsed->format($format);
 
         try {
-            //$this->downloadData($begin, $typeFromDownload);
-            //$this->extractData($startDate);
-            $this->parseDataAndSaveInDatabase($begin, $typeFromDownload);
+            $this->downloadData($begin, $typeFromDownload);
+            $this->extractData($begin, $typeFromDownload);
+            $count = $this->parseDataAndSaveInDatabase($begin, $typeFromDownload);
 
-            Yii::debug("[IMPORT]sucesso na data " . $begin);
+            $history = Yii::$app->session->get('import_history', []);
+            $history[] = [
+                'label' => $typeFromDownload === 'A' ? "Ano $begin" : "Dia $begin",
+                'count' => $count,
+                'at'    => date('d/m/Y H:i'),
+            ];
+            Yii::$app->session->set('import_history', $history);
+
+            return [
+                'status'  => 'success',
+                'count'   => $count,
+                'message' => number_format($count, 0, ',', '.') . ' registros importados com sucesso.',
+            ];
         } catch (\Exception $e) {
-            return ("[IMPORT]falha na data " . $begin . " " . $e->getMessage());
+            return ['status' => 'error', 'message' => $e->getMessage()];
         }
-        /*
-        for ($i = $begin; $i <= $end; $i->modify('+1 ' . $type)) {
-            
-            $dateFormatted = $i->format($format);
-
-            try {
-                //$this->downloadData($dateFormatted, $typeFromDownload);
-                //$this->extractData($dateFormatted);
-                //$this->parseDataAndSaveInDatabase($dateFormatted, $typeFromDownload);
-
-                Yii::debug("[IMPORT]sucesso na data " . $dateFormatted);
-            } catch (\Exception $e) {
-                return ("[IMPORT]falha na data " . $dateFormatted . " " . $e->getMessage());
-            }
-        }
-            return $dateFormatted . " importado";*/
-        }
+    }
         
 
     public function downloadData($date, $type)
     {
         Yii::debug("[IMPORT] start download data from " . $date);
 
+        $dir = Yii::getAlias('@app') . '/assets/COTAHIST/ZIP';
+        if (!is_dir($dir)) {
+            mkdir($dir, 0777, true);
+        }
 
-        $file_path = '../assets/COTAHIST/ZIP/' . $date . '.zip';
-        touch($file_path);
+        $zipName = 'COTAHIST_' . $type . $date . '.ZIP';
+        $file_path = $dir . '/' . $zipName;
+
         $fh = fopen($file_path, 'w');
         $client = new Client([
             'transport' => 'yii\httpclient\CurlTransport'
         ]);
 
-        $response = $client->createRequest()
+        $client->createRequest()
             ->setMethod('GET')
-            ->setUrl('https://bvmf.bmfbovespa.com.br/pt-br/cotacoes-historicas/FormConsultaValida.asp?arq=COTAHIST_' . $type . $date . '.ZIP')
+            ->setUrl('https://bvmf.bmfbovespa.com.br/InstDados/SerHist/' . $zipName)
             ->setOutputFile($fh)
             ->send();
 
@@ -97,24 +95,24 @@ class ImportController extends Controller
 
         Yii::debug("[IMPORT] end download data from " . $date);
     }
-    
-    public function extractData($date)
+
+    public function extractData($date, $type)
     {
         Yii::debug("[IMPORT] start extractData data from " . $date);
 
-        $file_path = '../assets/COTAHIST_A' . $date . '.ZIP';
+        $dir = Yii::getAlias('@app') . '/assets/COTAHIST/ZIP';
+        $zipName = 'COTAHIST_' . $type . $date . '.ZIP';
+        $file_path = $dir . '/' . $zipName;
+
         $zip = new ZipArchive;
         $res = $zip->open($file_path);
         if ($res === TRUE) {
-            echo 'ok';
-
-            $zip->extractTo('../assets/COTAHIST');
+            $zip->extractTo($dir);
+            $zip->close();
             unlink($file_path);
         } else {
-            echo 'failed, code:' . $res;
+            throw new \Exception("Falha ao abrir ZIP (código: $res): $file_path");
         }
-        $zip->deleteName($file_path);
-        $zip->close();
     }
 
     public function parseDataAndSaveInDatabase($date, $type)
@@ -129,13 +127,15 @@ class ImportController extends Controller
             $typeWithSeparator = "_A";
         }
 
-        $file = fopen("../assets/COTAHIST/ZIP/COTAHIST" . $typeWithSeparator . $date . $extension, "r");
+        $file = fopen(Yii::getAlias('@app') . '/assets/COTAHIST/ZIP/COTAHIST' . $typeWithSeparator . $date . $extension, "r");
+
+        $count = 0;
 
         if ($file) {
             $header = fgets($file);
             while (($line = fgets($file)) !== false) {
                 if (substr($line, 0, 10) == "99COTAHIST") {
-                    return "FIM";
+                    break;
                 }
                 try {
                     $line = mb_convert_encoding($line, 'US-ASCII', 'UTF-8');
@@ -525,19 +525,19 @@ class ImportController extends Controller
                         $paper->dismes = substr($line, 242, 3);
                         $paper->created_at = date("Y-m-d H:i:s");
 
-                        $paper->save();
+                        if ($paper->save()) {
+                            $count++;
+                        }
                     }
                 } catch (Exception $e) {
-
-                    Yii::debug("[IMPORT] error");
+                    Yii::warning("[IMPORT] erro na linha: " . $e->getMessage());
                 }
             }
             fclose($file);
         } else {
-
-            Yii::debug("[IMPORT] file not found " . $date);
+            throw new \Exception("Arquivo não encontrado após extração. Verifique se o ano informado possui dados disponíveis na B3.");
         }
 
-        return "OK";
+        return $count;
     }
 }

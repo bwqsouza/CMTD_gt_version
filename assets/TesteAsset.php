@@ -13,9 +13,7 @@ class TesteAsset extends AssetBundle
         'css/business-frontpage.css'
     ];
 
-    public $js = [
-        'assets/bootstrap.js',
-    ];
+    public $js = [];
  
     public $depends = [
         'yii\web\YiiAsset',

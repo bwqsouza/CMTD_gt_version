@@ -230,7 +230,19 @@ class MainController extends Controller
             $final = Paper::toIsoDate($final->format('U')); //Passando para o padrão de datas do banco
 
             $stock = $model->nome;
-            $cursor_by_price = $model->getData($stock, $start, $final); //Setup inicial do conjunto de treinamento
+            $startStr = date('d/m/Y', $start->toDateTime()->getTimestamp());
+            $finalStr = date('d/m/Y', $final->toDateTime()->getTimestamp());
+            $logFile = Yii::getAlias('@runtime') . '/debug_teste.log';
+            file_put_contents($logFile, date('H:i:s') . " stock=$stock start=$startStr final=$finalStr periodo={$model->periodo} metric={$model->metric}\n", FILE_APPEND);
+
+            $cursor_by_price = $model->getData($stock, $start, $final);
+            file_put_contents($logFile, date('H:i:s') . " cursor count=" . count($cursor_by_price) . "\n", FILE_APPEND);
+
+            if (empty($cursor_by_price)) {
+                Yii::$app->session->setFlash('error', "Nenhum dado encontrado para o ativo '$stock' entre $startStr e $finalStr (treinamento). Os dados disponíveis são de 03/01/2020 a 31/12/2020.");
+                return $this->redirect(['main/home']);
+            }
+
             // $cursor_by_price_avg_aux = $model->getData($stock, $start, $final); //Setup inicial do conjunto de treinamento
             // $cursor_by_price_avg = ConsultaModel::handleAverages($cursor_by_price_avg_aux, $base); //Calculando médias e tirando as diferenças
 

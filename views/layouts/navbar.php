@@ -6,7 +6,7 @@
 use yii\helpers\Html;
 use app\assets\TesteAsset;
 use yii\bootstrap\ButtonDropdown;
-use yii\bootstrap\Button;
+use yii\bootstrap\Alert;
 
 TesteAsset::register($this);
 
@@ -78,9 +78,28 @@ TesteAsset::register($this);
         <li>
           <a href="steady-state-automatic">Estado Estável Automátizado</a>
         </li>
+        <li>
+          <a href="import" style="color:#f0ad4e; font-weight:600;">
+            <span class="glyphicon glyphicon-cloud-download"></span> Importar Dados
+          </a>
+        </li>
       </ul>
     </div>
   </div>
+
+  <?php foreach (['error' => 'danger', 'warning' => 'warning', 'success' => 'success', 'info' => 'info'] as $type => $class): ?>
+    <?php if (Yii::$app->session->hasFlash($type)): ?>
+      <div class="container" style="margin-top:10px;">
+        <div class="alert alert-<?= $class ?> alert-dismissible" role="alert">
+          <button type="button" class="close" data-dismiss="alert" aria-label="Fechar">
+            <span aria-hidden="true">&times;</span>
+          </button>
+          <?= Html::encode(Yii::$app->session->getFlash($type)) ?>
+        </div>
+      </div>
+    <?php endif; ?>
+  <?php endforeach; ?>
+
   <?= $content ?>
 
   <?php $this->endBody() ?>

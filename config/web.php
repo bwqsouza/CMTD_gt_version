@@ -58,8 +58,8 @@ $config = [
         
         'mongodb' => [
             'class' => '\yii\mongodb\Connection',
-             'dsn' => 'mongodb://localhost:27017/',
-             'defaultDatabaseName' => 'stock'
+            'dsn' => 'mongodb://' . ($_ENV['MONGO_HOST'] ?? 'localhost') . ':' . ($_ENV['MONGO_PORT'] ?? '27017') . '/',
+            'defaultDatabaseName' => 'stock',
         ],
         
         'db' => $db,

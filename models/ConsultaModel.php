@@ -44,15 +44,23 @@ class ConsultaModel extends Model
 
     public function getData($stock, $start, $final)
     {
-        return Paper::find()->orderBy('date')->where(
-            ['=', 'codneg', $stock],
-            ['=', 'tpmerc', '010']
-        )->andWhere(['>=', 'date', $start])->andWhere(['<=', 'date', $final])->addOrderBy('date ASC')->all();
+        return Paper::find()
+            ->where(['and',
+                ['=', 'codneg', $stock],
+                ['=', 'tpmerc', '010'],
+            ])
+            ->andWhere(['>=', 'date', $start])
+            ->andWhere(['<=', 'date', $final])
+            ->orderBy(['date' => SORT_ASC])
+            ->all();
     }
 
     public function definePremin($cursor_by_price)
     {
-        $premin = $cursor_by_price[0]; //array com o menor preço do conjunto
+        if (empty($cursor_by_price))
+            throw new \InvalidArgumentException('Nenhum dado encontrado para o período/ativo selecionado.');
+
+        $premin = $cursor_by_price[0];
 
         foreach ($cursor_by_price as $cursor) {
             if ($cursor['preult'] < $premin['preult'])
@@ -64,7 +72,10 @@ class ConsultaModel extends Model
 
     public function definePremax($cursor_by_price)
     {
-        $premax = $cursor_by_price[0]; //array com o maior preço do conjunto
+        if (empty($cursor_by_price))
+            throw new \InvalidArgumentException('Nenhum dado encontrado para o período/ativo selecionado.');
+
+        $premax = $cursor_by_price[0];
 
         foreach ($cursor_by_price as $cursor) {
             if ($cursor['preult'] > $premax['preult'])

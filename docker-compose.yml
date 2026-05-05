@@ -2,6 +2,8 @@ version: '3.8'
 services:
   php:
     build: .
+    security_opt:
+      - apparmor:unconfined
     volumes:
       - ~/.composer-docker/cache:/root/.composer/cache:delegated
       - ./:/app:delegated
@@ -18,6 +20,8 @@ services:
 
   mongo:
     image: mongo:4.4
+    security_opt:
+      - apparmor:unconfined
     container_name: mongo
     volumes:
       - mongo_data:/data/db

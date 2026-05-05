@@ -3,9 +3,14 @@ FROM yiisoftware/yii2-php:7.4-apache
 WORKDIR /app
 
 COPY composer.json composer.lock ./
-
-RUN composer install --no-interaction --no-progress --prefer-dist
+RUN composer install --no-scripts --no-autoloader --prefer-dist
 
 COPY . .
 
-RUN mkdir -p assets/COTAHIST/ZIP && chmod -R 777 runtime web/assets assets
+RUN composer dump-autoload --optimize
+
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["apache2-foreground"]
